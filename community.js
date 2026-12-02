@@ -137,12 +137,21 @@ if (!configured) {
   }
 
   async function loadApprovedMessages() {
-    const { data, error } = await supabase.from('fan_messages')
-      .select('id, name, message, message_language, photo_path, created_at')
-      .eq('status', 'approved').order('created_at', { ascending: false }).limit(30);
-    if (error) {
-      feed.innerHTML = `<p class="message-caption">${window.siteT('error')}</p>`;
-      return;
+    const pageSize = 500;
+    const data = [];
+    for (let from = 0; ; from += pageSize) {
+      const { data: page, error } = await supabase.from('fan_messages')
+        .select('id, name, message, message_language, photo_path, created_at')
+        .eq('status', 'approved')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, from + pageSize - 1);
+      if (error) {
+        feed.innerHTML = `<p class="message-caption">${window.siteT('error')}</p>`;
+        return;
+      }
+      data.push(...(page || []));
+      if (!page || page.length < pageSize) break;
     }
     if (!data.length) {
       feed.innerHTML = `<p class="message-empty">${window.siteT('empty')}</p><p class="message-caption">${window.siteT('waiting')}</p>`;
