@@ -153,6 +153,7 @@ if (!configured) {
     feed.replaceChildren();
     previousPageButton.disabled = true;
     nextPageButton.disabled = true;
+    const photoLoads = [];
     for (const item of pageItems) {
       const card = document.createElement('article');
       card.className = 'community-post';
@@ -164,10 +165,10 @@ if (!configured) {
       date.dateTime = item.created_at;
       date.textContent = new Date(item.created_at).toLocaleDateString(document.documentElement.lang);
       card.append(makeTranslationControls(item), author, date);
+      feed.append(card);
       if (item.photo_path) {
-        const { data: signed, error: photoError } = await supabase.storage.from('fan-submissions').createSignedUrl(item.photo_path, 3600);
-        if (renderId !== pageRenderId) return;
-        if (!photoError && signed?.signedUrl) {
+        photoLoads.push(supabase.storage.from('fan-submissions').createSignedUrl(item.photo_path, 3600).then(({ data: signed, error: photoError }) => {
+          if (renderId !== pageRenderId || photoError || !signed?.signedUrl) return;
           const imageButton = document.createElement('button');
           imageButton.type = 'button';
           imageButton.className = 'community-post-image-button';
@@ -183,9 +184,8 @@ if (!configured) {
             photoDialog.showModal();
           });
           card.prepend(imageButton);
-        }
+        }).catch(() => {}));
       }
-      feed.append(card);
     }
 
     pagination.hidden = approvedMessages.length <= POSTS_PER_PAGE;
@@ -203,6 +203,7 @@ if (!configured) {
     nextPageButton.setAttribute('aria-label', window.siteT('paginationNext'));
     previousPageButton.querySelector('.community-page-button-label').textContent = window.siteT('paginationPrevious');
     nextPageButton.querySelector('.community-page-button-label').textContent = window.siteT('paginationNext');
+    await Promise.allSettled(photoLoads);
   }
 
   async function loadApprovedMessages() {
