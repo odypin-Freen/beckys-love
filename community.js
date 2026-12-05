@@ -5,6 +5,14 @@ const configured = config.url?.startsWith('https://') && !config.url.includes('Y
 const form = document.querySelector('#fan-message-form');
 const status = document.querySelector('#fan-form-status');
 const feed = document.querySelector('#approved-messages');
+const pagination = document.querySelector('#approved-pagination');
+const previousPageButton = document.querySelector('#approved-page-prev');
+const nextPageButton = document.querySelector('#approved-page-next');
+const pageStatus = document.querySelector('#approved-page-status');
+const POSTS_PER_PAGE = 50;
+let approvedMessages = [];
+let currentPage = 0;
+let pageRenderId = 0;
 const supportedLanguages = ['en', 'es', 'th'];
 const languageNames = { en: 'English', es: 'Español', th: 'ไทย' };
 const translationContactEmail = 'odypin1985@gmail.com';
@@ -136,29 +144,16 @@ if (!configured) {
     return wrapper;
   }
 
-  async function loadApprovedMessages() {
-    const pageSize = 500;
-    const data = [];
-    for (let from = 0; ; from += pageSize) {
-      const { data: page, error } = await supabase.from('fan_messages')
-        .select('id, name, message, message_language, photo_path, created_at')
-        .eq('status', 'approved')
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: true })
-        .range(from, from + pageSize - 1);
-      if (error) {
-        feed.innerHTML = `<p class="message-caption">${window.siteT('error')}</p>`;
-        return;
-      }
-      data.push(...(page || []));
-      if (!page || page.length < pageSize) break;
-    }
-    if (!data.length) {
-      feed.innerHTML = `<p class="message-empty">${window.siteT('empty')}</p><p class="message-caption">${window.siteT('waiting')}</p>`;
-      return;
-    }
+  async function renderApprovedPage() {
+    const renderId = ++pageRenderId;
+    const pageCount = Math.max(1, Math.ceil(approvedMessages.length / POSTS_PER_PAGE));
+    currentPage = Math.min(currentPage, pageCount - 1);
+    const start = currentPage * POSTS_PER_PAGE;
+    const pageItems = approvedMessages.slice(start, start + POSTS_PER_PAGE);
     feed.replaceChildren();
-    for (const item of data) {
+    previousPageButton.disabled = true;
+    nextPageButton.disabled = true;
+    for (const item of pageItems) {
       const card = document.createElement('article');
       card.className = 'community-post';
       const author = document.createElement('p');
@@ -171,6 +166,7 @@ if (!configured) {
       card.append(makeTranslationControls(item), author, date);
       if (item.photo_path) {
         const { data: signed, error: photoError } = await supabase.storage.from('fan-submissions').createSignedUrl(item.photo_path, 3600);
+        if (renderId !== pageRenderId) return;
         if (!photoError && signed?.signedUrl) {
           const imageButton = document.createElement('button');
           imageButton.type = 'button';
@@ -191,7 +187,56 @@ if (!configured) {
       }
       feed.append(card);
     }
+
+    pagination.hidden = approvedMessages.length <= POSTS_PER_PAGE;
+    previousPageButton.disabled = currentPage === 0;
+    nextPageButton.disabled = currentPage >= pageCount - 1;
+    const end = Math.min(start + pageItems.length, approvedMessages.length);
+    pageStatus.textContent = window.siteT('paginationStatus')
+      .replace('{page}', String(currentPage + 1))
+      .replace('{pages}', String(pageCount))
+      .replace('{start}', String(start + 1))
+      .replace('{end}', String(end))
+      .replace('{total}', String(approvedMessages.length));
+    pagination.setAttribute('aria-label', window.siteT('paginationLabel'));
+    previousPageButton.setAttribute('aria-label', window.siteT('paginationPrevious'));
+    nextPageButton.setAttribute('aria-label', window.siteT('paginationNext'));
+    previousPageButton.querySelector('.community-page-button-label').textContent = window.siteT('paginationPrevious');
+    nextPageButton.querySelector('.community-page-button-label').textContent = window.siteT('paginationNext');
   }
+
+  async function loadApprovedMessages() {
+    const pageSize = 500;
+    const data = [];
+    for (let from = 0; ; from += pageSize) {
+      const { data: page, error } = await supabase.from('fan_messages')
+        .select('id, name, message, message_language, photo_path, created_at')
+        .eq('status', 'approved')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, from + pageSize - 1);
+      if (error) {
+        feed.innerHTML = `<p class="message-caption">${window.siteT('error')}</p>`;
+        return;
+      }
+      data.push(...(page || []));
+      if (!page || page.length < pageSize) break;
+    }
+    approvedMessages = data;
+    if (!approvedMessages.length) {
+      pagination.hidden = true;
+      feed.innerHTML = `<p class="message-empty">${window.siteT('empty')}</p><p class="message-caption">${window.siteT('waiting')}</p>`;
+      return;
+    }
+    await renderApprovedPage();
+  }
+
+  previousPageButton.addEventListener('click', () => {
+    if (currentPage > 0) { currentPage -= 1; renderApprovedPage(); }
+  });
+  nextPageButton.addEventListener('click', () => {
+    if ((currentPage + 1) * POSTS_PER_PAGE < approvedMessages.length) { currentPage += 1; renderApprovedPage(); }
+  });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();

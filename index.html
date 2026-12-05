@@ -104,6 +104,11 @@
             <p class="message-empty">A little garden<br>of kind words.</p>
             <p class="message-caption">Approved fan messages will bloom here.</p>
           </div>
+          <nav class="community-pagination" id="approved-pagination" aria-label="Approved message pages" hidden>
+            <button class="community-page-button" id="approved-page-prev" type="button" aria-controls="approved-messages" disabled><span aria-hidden="true">←</span><span class="community-page-button-label">Previous 50</span></button>
+            <span class="community-page-status" id="approved-page-status" aria-live="polite"></span>
+            <button class="community-page-button" id="approved-page-next" type="button" aria-controls="approved-messages" disabled><span class="community-page-button-label">Next 50</span><span aria-hidden="true">→</span></button>
+          </nav>
         </div>
       </div>
     </section>
